@@ -164,6 +164,7 @@ ${BOLD}COMMANDS:${NC}
     search <query>      Search notes by content
     searchjson <query>  Search and return JSON results
     open <path>         Open a note in Obsidian
+    launch              Launch Obsidian app on remote host (requires --ssh-host)
     commands            List available Obsidian commands
     command <id>        Execute an Obsidian command
     version             Show version
@@ -350,6 +351,41 @@ cmd_command() {
     ok "Executed: $cmd_id"
 }
 
+cmd_launch() {
+    # Launch Obsidian on remote host
+    if [[ -z "$SSH_HOST" ]]; then
+        die "launch requires --ssh-host option\nExample: $SCRIPT_NAME --ssh-host bishop launch"
+    fi
+
+    echo "Launching Obsidian on $SSH_HOST..."
+
+    # Detect OS and launch appropriately
+    local os_check
+    os_check=$(ssh "$SSH_HOST" "uname -s 2>/dev/null || echo Windows" 2>/dev/null)
+
+    case "$os_check" in
+        Windows|MINGW*|CYGWIN*)
+            # Windows - use Start-Process
+            ssh "$SSH_HOST" 'powershell -Command "Start-Process \"obsidian://open\"" ' 2>/dev/null
+            ;;
+        Darwin)
+            # macOS
+            ssh "$SSH_HOST" 'open "obsidian://open"' 2>/dev/null
+            ;;
+        Linux)
+            # Linux with xdg-open
+            ssh "$SSH_HOST" 'xdg-open "obsidian://open" 2>/dev/null &' 2>/dev/null
+            ;;
+        *)
+            die "Unknown OS: $os_check"
+            ;;
+    esac
+
+    ok "Obsidian launch command sent to $SSH_HOST"
+    echo "Note: It may take a few seconds for Obsidian to start."
+    echo "Run '$SCRIPT_NAME --ssh-host $SSH_HOST status' to verify the API is available."
+}
+
 # ============================================================================
 # MAIN
 # ============================================================================
@@ -415,6 +451,7 @@ main() {
         search)     cmd_search "$@" ;;
         searchjson) cmd_searchjson "$@" ;;
         open)       cmd_open "$@" ;;
+        launch)     cmd_launch "$@" ;;
         commands)   cmd_commands "$@" ;;
         command)    cmd_command "$@" ;;
         version)    cmd_version ;;
